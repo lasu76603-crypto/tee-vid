@@ -30,6 +30,14 @@ describe("新版判断", () => {
     expect(hasNewerVersion(manifest(4), 5)).toBe(false);
     expect(hasNewerVersion(null, 5)).toBe(false);
   });
+  test("版本改名 1.8→1.0.8 按 versionCode 判新版，不误判降级", () => {
+    const renamed = parseManifest(JSON.stringify({
+      versionCode: 10, versionName: "1.0.8", notes: "",
+      apkUrl: "https://example.com/TeeVid-1.0.8.apk", publishedAt: "",
+    }));
+    expect(hasNewerVersion(renamed, 9)).toBe(true);
+    expect(hasNewerVersion(manifest(9), 10)).toBe(false);
+  });
   test("更高版本才算新版", () => {
     expect(hasNewerVersion(manifest(6), 5)).toBe(true);
   });

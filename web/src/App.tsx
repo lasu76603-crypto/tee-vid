@@ -3198,7 +3198,7 @@ function SettingsPanel({
             </ul>
             <p className="mt-3" style={{ color: "var(--dim)" }}>
               上面这些组件的许可都是 MIT：可以用、可以改、可以分发，但要保留版权声明，出了问题原作者不负责。这个
-              app 自己的代码目前只在本地，没有公开发布。
+              这个 app 自己的代码已在 GitHub 开源（github.com/lasu76603-crypto/tee-vid），同样按 MIT 许可。
             </p>
             <p className="mt-4 text-base font-black">你的数据放哪</p>
             <p className="mt-2" style={{ color: "var(--dim)" }}>

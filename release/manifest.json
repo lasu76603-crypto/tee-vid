@@ -1,7 +1,7 @@
 {
-  "versionCode": 9,
-  "versionName": "1.8",
-  "notes": "修底部导航拖胶囊不顺（1:1跟手/不变形/高亮跟随/松手吸附）与系统返回逐层返回（详情/设置/查别人/登录跳过，根页双击退出）",
-  "apkUrl": "https://github.com/lasu76603-crypto/tee-vid/releases/download/v1.8/TeeVid-1.8.apk",
-  "publishedAt": "2026-12-12T18:40:57+08:00"
+  "versionCode": 10,
+  "versionName": "1.0.8",
+  "notes": "去掉页面右侧滚动条；版本号改为 1.0.8；修开源声明过时文案与 UA 版本残留，关备份防数据外带",
+  "apkUrl": "https://github.com/lasu76603-crypto/tee-vid/releases/download/v1.0.8/TeeVid-1.0.8.apk",
+  "publishedAt": "2026-12-12T18:46:40+08:00"
 }

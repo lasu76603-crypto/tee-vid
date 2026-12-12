@@ -366,7 +366,7 @@ public class WatchService extends Service {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setConnectTimeout(8000);
         conn.setReadTimeout(15000);
-        conn.setRequestProperty("User-Agent", "TeeVid/1.5");
+        conn.setRequestProperty("User-Agent", WatchStore.userAgent(this));
         StringBuilder sb = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {

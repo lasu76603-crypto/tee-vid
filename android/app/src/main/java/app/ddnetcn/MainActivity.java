@@ -54,6 +54,10 @@ public class MainActivity extends Activity {
         webView.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         webView.setBackgroundColor(Color.parseColor("#0b1026"));
+        // 去掉右侧滚动条（保留滚动）：原生层关 + 前端 CSS 双保险
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
+        webView.setScrollBarStyle(android.view.View.SCROLLBARS_INSIDE_OVERLAY);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -64,7 +68,7 @@ public class MainActivity extends Activity {
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " TeeVid/1.5");
+        settings.setUserAgentString(settings.getUserAgentString() + " " + WatchStore.userAgent(this));
         webView.setWebViewClient(new WebViewClient() {
             // 用虚拟 https 域名喂打包的前端：localStorage 和接口跨域都按正常网页走，
             // 比 file:// 在各家 WebView 上稳。
@@ -206,7 +210,7 @@ public class MainActivity extends Activity {
                     HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
                     conn.setConnectTimeout(15000);
                     conn.setReadTimeout(25000);
-                    conn.setRequestProperty("User-Agent", "TeeVid/1.5");
+                    conn.setRequestProperty("User-Agent", WatchStore.userAgent(MainActivity.this));
                     int code = conn.getResponseCode();
                     if (code < 200 || code >= 300) throw new Exception("请求失败（HTTP " + code + "）");
                     StringBuilder sb = new StringBuilder();

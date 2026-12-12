@@ -49,6 +49,23 @@
 }
 
 @layer base {
+  /* 去掉所有滚动条显示（保留滚动）：页面/设置/详情等滚动容器都不露灰条，
+     原生 WebView 侧再关一遍（MainActivity setVerticalScrollBarEnabled(false)）。 */
+  html, body, * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  *::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+  }
+  /* 滚到头不露回弹光晕/底色，字号不被系统自动放大撑变形 */
+  html, body {
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
   body {
     font-family:
       "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,

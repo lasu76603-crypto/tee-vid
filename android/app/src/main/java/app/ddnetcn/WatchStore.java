@@ -15,6 +15,17 @@ final class WatchStore {
 
     private WatchStore() {}
 
+    /** UA 带真实版本号（读包信息），发版不用再改三处写死字符串。 */
+    static String userAgent(Context context) {
+        try {
+            String name = context.getPackageManager()
+                    .getPackageInfo(context.getPackageName(), 0).versionName;
+            if (name != null && !name.isEmpty()) return "TeeVid/" + name;
+        } catch (Exception ignored) {
+        }
+        return "TeeVid";
+    }
+
     static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
