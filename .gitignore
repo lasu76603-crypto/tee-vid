@@ -1,0 +1,12 @@
+build/
+web/dist/
+web/node_modules
+signing.keystore
+*.apk
+*.idsig
+.keystore-pass
+.env
+.env.*
+*.keystore
+# 图标 PNG 由 .b64 文本在打包时还原（二进制不进仓库快照）
+android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png

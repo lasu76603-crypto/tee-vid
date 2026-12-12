@@ -1,0 +1,404 @@
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+/* 新版：深色游戏厅。夜空深蓝底 + Tee 亮黄 + 地图草地绿，恒定深色，
+   像街机计分牌一样不管系统浅深都亮着。 */
+:root {
+  color-scheme: dark;
+  --bg: #0b1026;
+  --surface: #151d3d;
+  --surface-2: #1c2650;
+  --text: #f4f6ff;
+  --dim: #9aa7cc;
+  --border: #2a3768;
+  --accent: #ffd23f;
+  --on-accent: #2a1f00;
+  --grass: #69db4f;
+  --grass-dark: #3f9e2c;
+  --official: #4da3ff;
+  --community: #69db4f;
+  --heat: #ff9f2e;
+  --tee-backdrop: #232f63;
+  --radius: 16px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@layer base {
+  body {
+    font-family:
+      "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
+      -apple-system, sans-serif;
+    background: var(--bg);
+  }
+  /* 手机点按目标至少 44×44px：用 px 写死下限，不随 rem 缩放变小；
+     min-width 同时防止 flex 布局把图标按钮压窄（如清除筛选的 ×）。 */
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]), a[href] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  /* 去掉手机浏览器自带的透明点击方框（tap highlight）：全站所有元素，
+     包括按钮、导航、服务器行、皮肤卡、星标、链接、输入框周边控件；
+     按压反馈只用我们自己的 scale/高亮（.pressable / .nav-tab）。 */
+  *, *::before, *::after {
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body, button, a, [role="button"], label, summary {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button, [role="button"] {
+    -webkit-touch-callout: none;
+  }
+  /* 点按/鼠标聚焦不留矩形 outline；键盘聚焦保留贴合圆角的焦点圈
+     （现代浏览器 outline 跟随 border-radius）。
+     根源（第三次反馈，定位在底部导航）：导航按钮占满整格且没有圆角，
+     手机 WebView 会把点按误判为 :focus-visible，白色焦点圈就以直角
+     矩形盖满整格，看起来就是透明方框。光靠 :focus-visible 的启发式
+     判断挡不住，所以按输入方式分流：App 在 <html> 上标记
+     data-input-modality（Tab 键 -> keyboard，任何 pointerdown -> pointer，
+     捕获阶段先于焦点绘制执行）。指针操作时按钮/链接一律不画 outline，
+     只有真键盘 Tab 时才显示贴合圆角的白色焦点圈。 */
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+  html:not([data-input-modality="keyboard"])
+    :is(button, [role="button"], a[href], summary, select):focus {
+    outline: none !important;
+  }
+  /* 白色焦点圈：黄色圈落在黄色按钮（刷新/只看有人）上会看不见 */
+  :focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+  }
+  /* 搜索框自带 outline-none 类，键盘聚焦时用边框变色 + 焦点圈补回可见性 */
+  input[type="search"]:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+    border-color: var(--accent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .panel {
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .chip {
+    border: 2px solid var(--border);
+    background: var(--surface-2);
+    color: var(--dim);
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  .chip[data-active="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
+  .num {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  /* 大数字统计（总分/排名/通关）：用正文字体的等宽数字，不用等宽字体——
+     等宽字体的逗号占一整个字宽，「1,994」会被撑成「1 , 994」。 */
+  .stat-num {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  /* 计分牌星空底纹：小圆点星星，不用渐变光晕。 */
+  .scoreboard {
+    background-color: var(--surface);
+    background-image:
+      radial-gradient(circle, rgba(244, 246, 255, 0.35) 1px, transparent 1.6px),
+      radial-gradient(circle, rgba(255, 210, 63, 0.5) 1px, transparent 1.6px);
+    background-size: 72px 72px, 110px 110px;
+    background-position: 8px 12px, 40px 30px;
+  }
+  /* 草地地面带：绿条纹，像 DDNet 地图的草地块。 */
+  .grass-strip {
+    height: 12px;
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--grass) 0 14px,
+      var(--grass-dark) 14px 28px
+    );
+  }
+  /* 人数条的街机分段感。 */
+  .occupancy {
+    background-image: repeating-linear-gradient(
+      90deg,
+      transparent 0 10px,
+      rgba(11, 16, 38, 0.55) 10px 12px
+    );
+  }
+}
+
+@layer components {
+  /* Tee 待机弹跳：squash & stretch，脚底为原点 */
+  @keyframes tee-bounce {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    30% { transform: translateY(-5%) scale(0.97, 1.04); }
+    55% { transform: translateY(0) scale(1.05, 0.93); }
+    75% { transform: translateY(-2.5%) scale(0.99, 1.02); }
+  }
+  /* 不写 will-change：几十个 Tee 同时常驻合成层正是卡顿来源之一；
+     只有视口内的 Tee 才挂 tee-idle（见 TeeSkin 的 IntersectionObserver）。 */
+  .tee-idle {
+    animation: tee-bounce 1.9s ease-in-out infinite;
+    transform-origin: 50% 92%;
+  }
+  .tee-idle-hero { animation-duration: 1.45s; }
+  @keyframes tee-shadow {
+    0%, 100% { transform: translateX(-50%) scaleX(1); opacity: 0.35; }
+    30% { transform: translateX(-50%) scaleX(0.78); opacity: 0.22; }
+    55% { transform: translateX(-50%) scaleX(1.08); opacity: 0.42; }
+  }
+  .tee-shadow, .tee-shadow-static {
+    position: absolute;
+    left: 50%;
+    bottom: 4%;
+    width: 52%;
+    height: 7%;
+    border-radius: 999px;
+    background: #05081c;
+    transform: translateX(-50%);
+    opacity: 0.35;
+    pointer-events: none;
+  }
+  .tee-shadow {
+    animation: tee-shadow 1.9s ease-in-out infinite;
+  }
+  .tee-shadow-hero { animation-duration: 1.45s; }
+
+  @keyframes pop-in {
+    0% { transform: scale(0.86) translateY(14px); opacity: 0; }
+    60% { transform: scale(1.03) translateY(-2px); opacity: 1; }
+    100% { transform: scale(1) translateY(0); opacity: 1; }
+  }
+  .pop-in { animation: pop-in 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  @keyframes pop-out {
+    from { transform: scale(1); opacity: 1; }
+    to { transform: scale(0.9) translateY(10px); opacity: 0; }
+  }
+  .pop-out { animation: pop-out 0.18s ease-in both; }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  .fade-in { animation: fade-in 0.2s ease-out both; }
+  .fade-out { animation: fade-in 0.18s ease-in reverse both; }
+
+  @keyframes card-in {
+    from { opacity: 0; transform: translateY(14px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .card-in { animation: card-in 0.34s ease-out both; }
+
+  @keyframes toast-in {
+    0% { transform: translateY(16px) scale(0.95); opacity: 0; }
+    60% { transform: translateY(-2px) scale(1.02); opacity: 1; }
+    100% { transform: translateY(0) scale(1); opacity: 1; }
+  }
+  .toast-in { animation: toast-in 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+
+  @keyframes star-pop {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.45) rotate(14deg); }
+    70% { transform: scale(0.88) rotate(-6deg); }
+    100% { transform: scale(1); }
+  }
+  .star-pop { animation: star-pop 0.38s ease-out; }
+
+  /* 骨架屏只动 opacity（合成器），不再动 background-position（每帧重绘） */
+  @keyframes skeleton-pulse {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 1; }
+  }
+  .skeleton {
+    background: var(--surface-2);
+    animation: skeleton-pulse 1.3s ease-in-out infinite;
+  }
+
+  /* 手风琴展开：grid-rows 0fr -> 1fr 平滑高度 */
+  .accordion {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.3s ease, opacity 0.25s ease;
+    opacity: 0;
+  }
+  .accordion[data-open="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .accordion > div { overflow: hidden; min-height: 0; }
+
+  .pressable {
+    transition: transform 0.12s ease, background-color 0.15s ease, opacity 0.2s ease;
+  }
+  .pressable:active { transform: scale(0.965); }
+  .pressable-soft:active { transform: scale(0.985); }
+
+  /* 底部导航：按压反馈 pointer-down 立即触发（:active），100ms ease-out 缩到 0.96 */
+  .nav-tab {
+    transition: transform 0.1s ease-out, color 0.15s ease-out;
+    -webkit-tap-highlight-color: transparent;
+    /* 按钮本身做成胶囊形：万一焦点圈画出来也是圆的，绝不是方框；
+       背景/边框/阴影在所有状态下保持透明，选中态只靠后面的胶囊。 */
+    border-radius: 999px;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  /* 图标/文字子元素同样不许有点击高亮与拖动选中高亮 */
+  .nav-tab, .nav-tab * {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .nav-tab::selection, .nav-tab *::selection { background: transparent; }
+  .nav-tab:focus, .nav-tab:active, .nav-tab:focus-visible {
+    outline: none;
+    box-shadow: none;
+    background: transparent;
+  }
+  /* 只有真键盘 Tab 时才给导航画焦点圈，贴合胶囊圆角、收在格内 */
+  html[data-input-modality="keyboard"] .nav-tab:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: -3px;
+  }
+  .nav-tab:active { transform: scale(0.96); }
+  /* 图标与文字联动由物理引擎按胶囊位置逐帧插值（transform/opacity/颜色），
+     这里只给未选中默认值，绝不能加 transition，否则跟手会滞后。 */
+  .nav-item-inner {
+    transform: scale(0.96);
+    opacity: 0.75;
+  }
+  .nav-tab { color: var(--dim); }
+  /* 收藏角标数字变化时弹一下（key 变化重挂载触发） */
+  @keyframes badge-pop {
+    0% { transform: scale(0.6); }
+    55% { transform: scale(1.35); }
+    100% { transform: scale(1); }
+  }
+  .badge-pop { animation: badge-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+
+  /* 官方/社区滑动切换按钮：此前是全站唯一没写死背景的按钮，只靠
+     预设的 transparent + appearance:button，手机 WebView 点按瞬间
+     会刷原生按钮的浅色面/白焦点圈，就是用户看到的「白一下」。
+     和底部导航同一套写死：无原生外观、所有状态背景透明、无边框
+     阴影、点按无高亮；按压反馈只用轻微缩小，绝不刷白。 */
+  .segment-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    transition: opacity 0.15s ease, transform 0.12s ease;
+  }
+  .segment-btn, .segment-btn * {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .segment-btn::selection, .segment-btn *::selection { background: transparent; }
+  .segment-btn:focus, .segment-btn:active, .segment-btn:focus-visible {
+    outline: none;
+    box-shadow: none;
+    background: transparent;
+  }
+  /* 只有真键盘 Tab 时才画焦点圈，贴合圆角、收在按钮内 */
+  html[data-input-modality="keyboard"] .segment-btn:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: -3px;
+  }
+  .segment-btn:active { transform: scale(0.98); }
+  /* 滑动指示器：边框色（蓝/绿）跟位置一起过渡，不瞬间跳色 */
+  .segment-indicator {
+    pointer-events: none;
+    transition: transform 0.3s ease-out, border-color 0.3s ease-out;
+  }
+
+  /* 在线徽标的呼吸点：只动 transform/opacity */
+  .online-dot { position: relative; }
+  .online-dot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: #0d2b05;
+    animation: online-ping 1.6s ease-out infinite;
+  }
+  @keyframes online-ping {
+    0% { transform: scale(1); opacity: 0.5; }
+    80%, 100% { transform: scale(2.6); opacity: 0; }
+  }
+
+  /* 设置页从右滑入（transform 合成器动画，尊重减动效设置） */
+  @keyframes settings-in {
+    from { transform: translateX(6%); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+  .settings-in { animation: settings-in 0.26s cubic-bezier(0.32, 0.72, 0, 1) both; }
+  /* 齿轮点按时转一下（只动 transform，不重绘图标） */
+  .gear-turn { transition: transform 0.45s cubic-bezier(0.34, 1.4, 0.64, 1); }
+  button:active .gear-turn { transform: rotate(60deg); }
+  /* 设置分组分隔线用边框色，不用 tailwind 默认浅色 */
+  .panel.divide-y > :not([hidden]) ~ :not([hidden]) {
+    border-top: 2px solid var(--border);
+  }
+
+  mark.search-hit {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-radius: 3px;
+    padding: 0 1px;
+  }
+}
+
+@layer components {
+  /* 人数条只过渡 width，不用 transition-all 连带其他属性 */
+  .bar-anim {
+    transition: width 0.7s ease-out;
+  }
+}
+
+@layer base {
+  input[type="search"]::-webkit-search-cancel-button {
+    display: none;
+  }
+}
