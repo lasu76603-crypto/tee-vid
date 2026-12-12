@@ -1,7 +1,7 @@
 {
-  "versionCode": 10,
-  "versionName": "1.0.8",
-  "notes": "去掉页面右侧滚动条；版本号改为 1.0.8；修开源声明过时文案与 UA 版本残留，关备份防数据外带",
-  "apkUrl": "https://github.com/lasu76603-crypto/tee-vid/releases/download/v1.0.8/TeeVid-1.0.8.apk",
-  "publishedAt": "2026-12-12T18:46:40+08:00"
+  "versionCode": 11,
+  "versionName": "1.0.9",
+  "notes": "桌面图标去掉 DDNet 文字，只留四个 Tee 图案",
+  "apkUrl": "https://github.com/lasu76603-crypto/tee-vid/releases/download/v1.0.9/TeeVid-1.0.9.apk",
+  "publishedAt": "2026-12-12T18:58:11+08:00"
 }
