@@ -10,6 +10,25 @@ import {
   wasNotifiedOrDismissed,
   type UpdateState,
 } from "./update";
+import {
+  NAV_DRAG_THRESHOLD_PX,
+  NAV_TAP_CANCEL_PX,
+  SKIN_DRAG_FOLLOW,
+  SKIN_RELEASE_VELOCITY_SCALE,
+  SKIN_SPRING_DAMPING,
+  SKIN_SPRING_STIFFNESS,
+  clamp,
+  navCapsuleTransform,
+  navDragPos,
+  navHighlight,
+  navReleaseTarget,
+  navReleaseVelocity,
+  navSpringSettled,
+  navSpringStep,
+  rubberBand,
+  sampleVelocity,
+} from "./nav-physics";
+import { backStack, decideRootBack } from "./back-nav";
 
 // App 版垫片：空间版这两个组件由 SDK 提供，这里用等效的本地实现。
 function SafeAreaTopScrim() {
@@ -87,50 +106,19 @@ function prefersReducedMotion(): boolean {
 const TAB_ORDER: Tab[] = ["servers", "skins", "favorites", "profile"];
 
 /**
- * iOS 式流体交互的共享物理状态机（ui_animation: Apple-style fluid interaction）。
- * pos 以「标签」为单位（0..4 的浮点数），同一 pos 同时驱动页面轨道、底部导航
- * 胶囊和图标/文字插值。换功能区只靠拖动/点按底部导航（用户确认），
- * 内容区不做横滑换页，横拖不与纵向滚动抢手势；拖胶囊时页面同步滑入。
- * 拖动必须按住黄色胶囊本身（它当前占的那一格，随 pos 走，动画中途也能抓），
- * 按在导航别处拖不动、松手也不误触发切换，点按其他按钮照常切换。
- * - 带阻尼跟手：拖动位移乘 0.88，有一点黏和重量感，但无时间滞后、不拖影；
- * - 速度交接带摩擦：松手时弹簧只继承 60% 手指速度，投影也收短，
- *   快甩稳稳跨一页、不轻易飞跨多页，轻放吸附最近；
- * - 可打断：弹簧运动中抓住即从当前 pos/vel 接管，改向不排队不跳帧；
- * - 橡皮筋：越界阻力递减（Apple 公式），松手弹簧弹回。
- * 导航胶囊拖动 / 皮肤详情滑动共用下面这组手感常量，点按同弹簧。
- * 只动 transform/opacity/颜色，rAF 子步进积分保证高速度下稳定。
+ * iOS 式流体交互：pos 以「标签」为单位，同一 pos 同时驱动页面轨道、
+ * 底部导航胶囊和图标/文字高亮。换功能区只靠拖动/点按底部导航，
+ * 拖动必须按住胶囊本身（动画中途也能抓），按别处拖不动、点按照常。
+ * 手感物理在 nav-physics.ts：界内 1:1 跟手（旧 0.88 系数越拖越滞后，
+ * 真机录屏已证），越界橡皮筋，松手弹簧继承 85% 速度吸附，
+ * 胶囊只平移不变形，高亮收窄 falloff 不互相盖住。
  */
-const DRAG_FOLLOW = 0.88; // 拖动位移跟随系数：<1 即带阻力，仍大体跟手
-const SPRING_STIFFNESS = 200; // 原 250：调软，落位不窜
-const SPRING_DAMPING = 29; // 阻尼比约 1.03（过阻尼）：稳稳停住、无过冲回弹
-const RELEASE_VELOCITY_SCALE = 0.6; // 松手速度交接比例，其余被「摩擦」吃掉
-const RELEASE_PROJECTION_SECONDS = 0.12; // 松手落点投影（原 0.18，作用于交接后速度）
-const RUBBER_COEF = 0.45; // 橡皮筋系数（原 0.55）：越界阻力更明显
-const NAV_DRAG_THRESHOLD_PX = 6; // 导航按下后移动超过它才算拖动（胶囊拖拽 / 别处取消点按共用）
 interface PagerPhysics {
   pos: number;
-  vel: number; // 标签/秒
+  vel: number;
   target: number;
   raf: number;
   last: number;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
-/** 越界橡皮筋：excess 越大增量越小，近似对数阻力。dimension 与 excess 同单位。 */
-function rubberBand(raw: number, min: number, max: number, dimension = 1): number {
-  if (raw < min) {
-    const excess = min - raw;
-    return min - (excess * dimension * RUBBER_COEF) / (dimension + RUBBER_COEF * excess);
-  }
-  if (raw > max) {
-    const excess = raw - max;
-    return max + (excess * dimension * RUBBER_COEF) / (dimension + RUBBER_COEF * excess);
-  }
-  return raw;
 }
 
 /** 导航文字颜色插值：--dim #9aa7cc -> --accent #ffd23f，按胶囊距离渐变。 */
@@ -163,16 +151,6 @@ interface NavTapPress {
   moved: boolean; // 已移动超过阈值：松手不许误触发按钮 click 切换
 }
 
-/** 由最近 120ms 的采样算手指速度（标签/秒）；停顿后松手速度归零。 */
-function sampleVelocity(samples: { t: number; pos: number }[], now: number): number {
-  const recent = samples.filter((sample) => now - sample.t <= 120);
-  const first = recent[0];
-  const last = recent[recent.length - 1];
-  if (!first || !last || last === first || now - last.t > 80) return 0;
-  const dt = (last.t - first.t) / 1000;
-  if (dt <= 0) return 0;
-  return clamp((last.pos - first.pos) / dt, -6, 6);
-}
 
 /**
  * 把 DDNet 皮肤精灵图（256x128，HD 为等比放大）合成为完整的 Tee 形象，
@@ -732,7 +710,7 @@ export function App() {
       trackRef.current.style.transform = `translateX(${-pos * 100}%)`;
     }
     if (capsuleRef.current) {
-      capsuleRef.current.style.transform = `translateX(${pos * 100}%)`;
+      capsuleRef.current.style.transform = navCapsuleTransform(pos);
     }
     const rounded = Math.round(pos);
     const mode = Math.abs(pos - rounded) < 0.001 ? rounded : -1;
@@ -744,15 +722,15 @@ export function App() {
       }
     }
     for (let i = 0; i < TAB_ORDER.length; i++) {
-      const t = clamp(1 - Math.abs(pos - i), 0, 1);
+      const t = navHighlight(pos, i);
       // 插值没变（远离胶囊的标签）就不写样式，避免每帧无谓的样式失效；
       // 颜色写入会触发绘制，只在 t 真正变化时写。
       if (Math.abs((navRenderCache.current[i] ?? -1) - t) < 0.004) continue;
       navRenderCache.current[i] = t;
       const item = navItemRefs.current[i];
       if (item) {
-        item.style.transform = `translateY(${-t}px) scale(${0.96 + 0.1 * t})`;
-        item.style.opacity = String(0.75 + 0.25 * t);
+        item.style.transform = `translateY(${-0.5 * t}px) scale(${0.98 + 0.04 * t})`;
+        item.style.opacity = String(0.82 + 0.18 * t);
       }
       const button = navButtonRefs.current[i];
       if (button) button.style.color = navColor(t);
@@ -785,17 +763,8 @@ export function App() {
       const step = (now: number) => {
         const frameDt = clamp((now - state.last) / 1000, 0, 1 / 30);
         state.last = now;
-        // 刚度 200 / 阻尼 29（阻尼比约 1.03，过阻尼）：落位稳、无过冲回弹；
-        // 1/240 子步进保证快甩高速度下积分稳定不发散。
-        const subSteps = Math.max(1, Math.ceil(frameDt / (1 / 240)));
-        const dt = frameDt / subSteps;
-        for (let i = 0; i < subSteps; i++) {
-          const accel =
-            SPRING_STIFFNESS * (state.target - state.pos) - SPRING_DAMPING * state.vel;
-          state.vel += accel * dt;
-          state.pos += state.vel * dt;
-        }
-        if (Math.abs(state.target - state.pos) < 0.0008 && Math.abs(state.vel) < 0.012) {
+        navSpringStep(state, state.target, frameDt);
+        if (navSpringSettled(state, state.target)) {
           state.pos = state.target;
           state.vel = 0;
           state.raf = 0;
@@ -839,28 +808,16 @@ export function App() {
 
   useEffect(() => stopSpring, [stopSpring]);
 
-  /** 松手落点：位置 + 交接后速度的短投影，快甩稳跨一页，轻放吸附最近。 */
-  const releaseTarget = useCallback((pos: number, velocity: number) => {
-    return clamp(
-      Math.round(pos + velocity * RELEASE_PROJECTION_SECONDS),
-      0,
-      TAB_ORDER.length - 1,
-    );
-  }, []);
-
   const finishDrag = useCallback(
     (gesture: GestureState, suppressClick: boolean) => {
       const state = physics.current;
-      // 速度交接带摩擦：只继承 60%，松手不窜、落位稳
-      const velocity =
-        sampleVelocity(gesture.samples, performance.now()) * RELEASE_VELOCITY_SCALE;
-      const target = releaseTarget(state.pos, velocity);
+      const fingerVelocity = sampleVelocity(gesture.samples, performance.now());
+      const target = navReleaseTarget(state.pos, fingerVelocity, TAB_ORDER.length - 1);
       commitTab(target);
-      springTo(target, velocity);
-      // 在导航外松手不会有 click 跟来，就别误伤紧接着的真点按
+      springTo(target, navReleaseVelocity(fingerVelocity));
       if (suppressClick) suppressClickAt.current = Date.now();
     },
-    [commitTab, releaseTarget, springTo],
+    [commitTab, springTo],
   );
 
   // 拖拽（或胶囊外拖动取消点按）松手后紧跟的 click 不许再触发按钮切换
@@ -925,7 +882,7 @@ export function App() {
         if (
           !tap.moved &&
           Math.hypot(event.clientX - tap.startX, event.clientY - tap.startY) >=
-            NAV_DRAG_THRESHOLD_PX
+            NAV_TAP_CANCEL_PX
         ) {
           tap.moved = true;
           navInnerRef.current?.setPointerCapture(event.pointerId);
@@ -934,22 +891,28 @@ export function App() {
       }
       const gesture = gestureRef.current;
       if (!gesture || gesture.pointerId !== event.pointerId) return;
-      const dx = event.clientX - gesture.startX;
+      // 取合并事件里最新一帧，安卓 WebView 攒事件时也不落后手指
+      const native = event.nativeEvent;
+      const coalesced =
+        typeof native.getCoalescedEvents === "function" ? native.getCoalescedEvents() : [];
+      const latest = coalesced[coalesced.length - 1] ?? native;
+      const dx = latest.clientX - gesture.startX;
       if (!gesture.decided) {
         if (Math.abs(dx) < NAV_DRAG_THRESHOLD_PX) return;
         gesture.decided = true;
         gesture.dragging = true;
         navInnerRef.current?.setPointerCapture(event.pointerId);
+        if (trackRef.current) trackRef.current.style.willChange = "transform";
+        if (capsuleRef.current) capsuleRef.current.style.willChange = "transform";
       }
-      const fingerUnits = (event.clientX - gesture.rectLeft) / gesture.width;
+      const fingerUnits = (latest.clientX - gesture.rectLeft) / gesture.width;
       const raw = fingerUnits - gesture.grabOffset;
-      // 绕抓住点缩放位移（DRAG_FOLLOW 阻尼）：胶囊跟手但带重量感
-      const damped = gesture.startPos + (raw - gesture.startPos) * DRAG_FOLLOW;
-      const pos = rubberBand(damped, 0, TAB_ORDER.length - 1);
+      // 界内 1:1 跟手，越界才橡皮筋（nav-physics）
+      const pos = navDragPos(gesture.startPos, raw, TAB_ORDER.length - 1);
       physics.current.pos = pos;
-      physics.current.vel = sampleVelocity(gesture.samples, performance.now());
       gesture.samples.push({ t: performance.now(), pos });
       if (gesture.samples.length > 24) gesture.samples.shift();
+      physics.current.vel = sampleVelocity(gesture.samples, performance.now());
       renderPos(pos);
     },
     [renderPos],
@@ -983,7 +946,7 @@ export function App() {
         navTapRef.current = null;
         const dragged =
           tap.moved ||
-          Math.hypot(clientX - tap.startX, clientY - tap.startY) >= NAV_DRAG_THRESHOLD_PX;
+          Math.hypot(clientX - tap.startX, clientY - tap.startY) >= NAV_TAP_CANCEL_PX;
         if (insideNav && !cancelled && dragged) suppressClickAt.current = Date.now();
         return;
       }
@@ -1096,6 +1059,35 @@ export function App() {
     queryClient.invalidateQueries({ queryKey: ["auth"] });
     setTab("servers");
   }, [queryClient, setTab]);
+
+  // 系统返回逐层处理（原生层转发到 window.__teevidHandleBack）：
+  // 皮肤详情(40) → 设置(30，SettingsPanel 自注册) → 查别人(20，
+  // ProfilePanel 自注册) → 登录页/根页(10)。根页第一次提示、2 秒内
+  // 第二次才退回桌面，不再一按返回就退出。
+  const exitArmedAt = useRef(0);
+  const loginGate = !authQuery.isPending && !authQuery.data?.nickname && !authQuery.data?.skipped;
+  useEffect(() => {
+    const offDetail = backStack.register(40, () => {
+      if (!detail) return null;
+      setDetail(null);
+      return "handled";
+    });
+    const offRoot = backStack.register(10, () => {
+      if (loginGate) {
+        void onSkipLogin(); // 登录页按返回 = 跳过进 app，不退出
+        return "handled";
+      }
+      const result = decideRootBack(exitArmedAt.current, Date.now());
+      exitArmedAt.current = result.armedAt;
+      if (result.action === "exit-hint") showToast("再按一次退出 TeeVid", "info");
+      return result.action;
+    });
+    window.__teevidHandleBack = () => backStack.dispatch();
+    return () => {
+      offDetail();
+      offRoot();
+    };
+  }, [detail, loginGate, onSkipLogin, showToast]);
 
   const settingsQuery = useQuery({
     queryKey: ["settings"],
@@ -2995,6 +2987,28 @@ function SettingsPanel({
   const nickname = profileQuery.data?.nickname ?? null;
   const settings = settingsQuery.data;
 
+  // 系统返回：确认框开着先关框；子页（声明/更新/换号）回设置主页；
+  // 设置主页回我的。与页面内返回按钮同一逻辑。
+  useEffect(() => {
+    return backStack.register(30, () => {
+      if (confirmLogout || confirmClear) {
+        setConfirmLogout(false);
+        setConfirmClear(false);
+        return "handled";
+      }
+      if (showSwitch) {
+        setShowSwitch(false);
+        return "handled";
+      }
+      if (view !== "main") {
+        setView("main");
+        return "handled";
+      }
+      onClose();
+      return "handled";
+    });
+  }, [view, showSwitch, confirmLogout, confirmClear, onClose]);
+
   const update = useMutation({
     mutationFn: (args: Partial<{ friendAlerts: boolean; vacancyAlerts: boolean; updateAlerts: boolean; refreshMinutes: number }>) =>
       api.updateSettings(args),
@@ -3499,6 +3513,16 @@ function ProfilePanel({
       ?.closest("[data-tab-panel]")
       ?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   };
+
+  // 系统返回：查别人时回自己主页（与页面内「回我的主页」一致）；
+  // 看自己主页时不拦截，交给根页退出判定。
+  useEffect(() => {
+    return backStack.register(20, () => {
+      if (!viewingOther) return null;
+      backToMine();
+      return "handled";
+    });
+  });
 
   const queryName = (name: string) => {
     setInputError(null);
@@ -5130,7 +5154,7 @@ function SkinDetail({
         let offset = offsetRef.current;
         for (let i = 0; i < subSteps; i++) {
           const accel =
-            SPRING_STIFFNESS * (target - offset) - SPRING_DAMPING * anim.vel;
+            SKIN_SPRING_STIFFNESS * (target - offset) - SKIN_SPRING_DAMPING * anim.vel;
           anim.vel += accel * dt;
           offset += anim.vel * dt;
         }
@@ -5224,7 +5248,7 @@ function SkinDetail({
       if (!drag.dragging) return;
       const width = drag.width;
       // 与分页同一位移阻尼：跟手但黏一点
-      let offset = drag.startOffset + dx * DRAG_FOLLOW;
+      let offset = drag.startOffset + dx * SKIN_DRAG_FOLLOW;
       // 只有一张时橡皮筋；多张环绕切换无边界，相邻图直接露出
       if (items.length <= 1) offset = rubberBand(offset, 0, 0, width);
       else offset = clamp(offset, -width, width);
@@ -5255,7 +5279,7 @@ function SkinDetail({
         else if (offset > width * 0.22 || velocity > 500) delta = -1;
       }
       // 与分页同一速度摩擦：只交接 60%，落位稳
-      animateOffset(-delta * width, velocity * RELEASE_VELOCITY_SCALE, delta);
+      animateOffset(-delta * width, velocity * SKIN_RELEASE_VELOCITY_SCALE, delta);
     },
     [animateOffset, items.length],
   );

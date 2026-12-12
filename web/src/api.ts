@@ -130,6 +130,7 @@ interface NativeBridge {
 declare global {
   interface Window {
     DDNetNative?: NativeBridge;
+    __teevidHandleBack?: () => string;
     __ddnetCallbacks?: Record<string, (ok: boolean, text: string) => void>;
   }
 }

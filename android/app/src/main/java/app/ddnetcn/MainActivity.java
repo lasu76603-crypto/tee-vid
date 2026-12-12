@@ -20,6 +20,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.view.ViewGroup;
+import android.window.OnBackInvokedDispatcher;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -91,6 +92,11 @@ public class MainActivity extends Activity {
         } else {
             webView.restoreState(savedInstanceState);
         }
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    this::handleSystemBack);
+        }
         WatchService.startIfNeeded(this);
         handleUpdateIntent(getIntent());
     }
@@ -158,10 +164,29 @@ public class MainActivity extends Activity {
         webView.saveState(outState);
     }
 
+    /**
+     * 系统返回键/手势逐层处理：转发给前端分层栈（皮肤详情→设置→
+     * 查别人→登录跳过→根页双击退出）。前端返回 "exit" 才回桌面
+     * （不销毁，保住状态）；JS 不可用时兜底回桌面，绝不卡死。
+     */
+    private void handleSystemBack() {
+        if (webView == null) {
+            moveTaskToBack(true);
+            return;
+        }
+        webView.evaluateJavascript(
+                "window.__teevidHandleBack ? window.__teevidHandleBack() : 'exit'",
+                value -> {
+                    if (value != null && value.contains("exit") && !value.contains("exit-hint")) {
+                        moveTaskToBack(true);
+                    }
+                    // "handled" / "exit-hint"：前端已逐层处理或已提示，不退出
+                });
+    }
+
     @Override
     public void onBackPressed() {
-        // 单页应用没有页面栈，后退直接回桌面（不销毁，保住状态）
-        moveTaskToBack(true);
+        handleSystemBack();
     }
 
     @Override

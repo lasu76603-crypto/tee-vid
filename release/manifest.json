@@ -1,7 +1,7 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7",
-  "notes": "修真机录屏问题：主页齿轮与刷新不重叠、全球排名不裁切、皮肤名完整显示、复制图标换新，全页面防截断",
-  "apkUrl": "https://github.com/lasu76603-crypto/tee-vid/releases/download/v1.7/TeeVid-1.7.apk",
-  "publishedAt": "2026-12-12T18:37:32+08:00"
+  "versionCode": 9,
+  "versionName": "1.8",
+  "notes": "修底部导航拖胶囊不顺（1:1跟手/不变形/高亮跟随/松手吸附）与系统返回逐层返回（详情/设置/查别人/登录跳过，根页双击退出）",
+  "apkUrl": "https://github.com/lasu76603-crypto/tee-vid/releases/download/v1.8/TeeVid-1.8.apk",
+  "publishedAt": "2026-12-12T18:40:57+08:00"
 }

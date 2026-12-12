@@ -266,9 +266,9 @@
   .pressable:active { transform: scale(0.965); }
   .pressable-soft:active { transform: scale(0.985); }
 
-  /* 底部导航：按压反馈 pointer-down 立即触发（:active），100ms ease-out 缩到 0.96 */
+  /* 底部导航：颜色由物理引擎逐帧写，绝不能加 transition（高亮会落后胶囊）；
+     也不做 :active 缩放（与图标插值缩放叠加，拖动中看起来变形重叠）。 */
   .nav-tab {
-    transition: transform 0.1s ease-out, color 0.15s ease-out;
     -webkit-tap-highlight-color: transparent;
     /* 按钮本身做成胶囊形：万一焦点圈画出来也是圆的，绝不是方框；
        背景/边框/阴影在所有状态下保持透明，选中态只靠后面的胶囊。 */
@@ -297,12 +297,11 @@
     outline: 2px solid #ffffff;
     outline-offset: -3px;
   }
-  .nav-tab:active { transform: scale(0.96); }
   /* 图标与文字联动由物理引擎按胶囊位置逐帧插值（transform/opacity/颜色），
      这里只给未选中默认值，绝不能加 transition，否则跟手会滞后。 */
   .nav-item-inner {
-    transform: scale(0.96);
-    opacity: 0.75;
+    transform: scale(0.98);
+    opacity: 0.82;
   }
   .nav-tab { color: var(--dim); }
   /* 收藏角标数字变化时弹一下（key 变化重挂载触发） */
