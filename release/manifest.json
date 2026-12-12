@@ -1,7 +1,7 @@
 {
-  "versionCode": 7,
-  "versionName": "1.6",
-  "notes": "更新推送正式切到 GitHub 仓库 lasu76603-crypto/tee-vid，开源代码同步发布。",
-  "apkUrl": "https://github.com/lasu76603-crypto/tee-vid/releases/download/v1.6/TeeVid-1.6.apk",
-  "publishedAt": "2026-12-12T18:05:47+08:00"
+  "versionCode": 8,
+  "versionName": "1.7",
+  "notes": "修真机录屏问题：主页齿轮与刷新不重叠、全球排名不裁切、皮肤名完整显示、复制图标换新，全页面防截断",
+  "apkUrl": "https://github.com/lasu76603-crypto/tee-vid/releases/download/v1.7/TeeVid-1.7.apk",
+  "publishedAt": "2026-12-12T18:37:32+08:00"
 }

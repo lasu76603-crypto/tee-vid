@@ -393,7 +393,7 @@ function Icon({ path, className = "h-5 w-5" }: { path: string; className?: strin
 const ICONS = {
   refresh: "M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3",
-  copy: "M8 8h12v12H8zM4 4h12v12",
+  copy: "M16 8h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-2M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2",
   check: "M4 12.5l5 5L20 6.5",
   lock: "M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4",
   download: "M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16",
@@ -1403,7 +1403,7 @@ export function App() {
       aria-label={
         isStale ? `${pageLabel}：非实时数据，点击刷新` : `刷新${pageLabel}数据`
       }
-      className="pressable flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-black disabled:opacity-50"
+      className="pressable flex h-[44px] w-[104px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-black disabled:opacity-50"
       style={{
         background: "var(--surface)",
         border: `2px solid ${isStale ? "var(--heat)" : "var(--border)"}`,
@@ -1948,7 +1948,7 @@ export function App() {
                         </button>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start gap-2">
-                            <p className="min-w-0 flex-1 truncate text-xl font-black" title={skin.name}>
+                            <p className="min-w-0 flex-1 break-words text-xl font-black leading-tight [overflow-wrap:anywhere]" title={skin.name}>
                               {skin.name}
                             </p>
                             <StarButton
@@ -2004,7 +2004,7 @@ export function App() {
                                   #{offset + 2}
                                 </span>
                               </span>
-                              <span className="mt-2 block truncate text-base font-black" title={skin.name}>
+                              <span className="mt-2 block break-words text-base font-black leading-tight [overflow-wrap:anywhere]" title={skin.name}>
                                 {skin.name}
                               </span>
                             </button>
@@ -2059,7 +2059,7 @@ export function App() {
                             <TeeSkin name={skin.name} url={popularImages.get(skin.name)} />
                           </button>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-base font-black" title={skin.name}>
+                            <p className="break-words text-base font-black leading-tight [overflow-wrap:anywhere]" title={skin.name}>
                               {skin.name}
                             </p>
                             <p className="text-sm" style={{ color: "var(--dim)" }}>
@@ -2174,7 +2174,7 @@ export function App() {
                             <TeeSkin name={name} url={communityImages.get(name)} />
                             <span className="mt-2 flex items-center gap-1.5">
                               <span
-                                className="min-w-0 flex-1 truncate text-sm font-bold"
+                                className="min-w-0 flex-1 break-words text-sm font-bold leading-snug [overflow-wrap:anywhere]"
                                 title={name}
                               >
                                 <Highlight text={name} query={debouncedSkinQuery} />
@@ -2380,7 +2380,7 @@ export function App() {
                           onClick={() => openFavoriteSkinDetail(index)}
                         >
                           <TeeSkin name={skin.name} url={favoriteSkinImages.get(skin.name)} />
-                          <span className="mt-2 block truncate text-sm font-bold" title={skin.name}>
+                          <span className="mt-2 block break-words text-sm font-bold leading-snug [overflow-wrap:anywhere]" title={skin.name}>
                             {skin.name}
                           </span>
                         </button>
@@ -2605,7 +2605,7 @@ export function App() {
             <span className="block text-base font-black">
               有新版 {updateInfo.latest.versionName}
             </span>
-            <span className="mt-0.5 block truncate text-sm" style={{ color: "var(--dim)" }}>
+            <span className="mt-0.5 block break-words text-sm leading-snug" style={{ color: "var(--dim)" }}>
               {updateInfo.latest.notes || "点开看看更新内容"}
             </span>
           </span>
@@ -2669,6 +2669,17 @@ export function App() {
 
 function formatCount(value: number): string {
   return value.toLocaleString("zh-CN");
+}
+
+/** 统计大数字按位数缩字号：三格等宽，#20,609 这类长数字不许被卡片裁掉。 */
+function statFontSize(text: string): number {
+  const len = text.length;
+  if (len <= 5) return 24;
+  if (len === 6) return 21;
+  if (len === 7) return 19;
+  if (len === 8) return 17;
+  if (len === 9) return 15;
+  return 13;
 }
 
 /**
@@ -3190,7 +3201,7 @@ function SettingsPanel({
                     <span style={{ color: "var(--grass)" }}>
                       <Icon path={ICONS.check} className="h-5 w-5" />
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-base font-bold">
+                    <span className="min-w-0 flex-1 break-words text-base font-bold leading-snug">
                       已登录 {nickname}
                       {profileQuery.data && !profileQuery.data.verified
                         ? " · 未查到分数记录"
@@ -3550,10 +3561,11 @@ function ProfilePanel({
           <span className="shrink-0" style={{ color: "var(--accent)" }}>
             <Icon path={ICONS.user} className="h-5 w-5" />
           </span>
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 break-words leading-tight [overflow-wrap:anywhere]">
             {viewingOther ? `正在看 ${effectiveName} 的主页` : "我的主页"}
           </span>
         </h2>
+        <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"
           onClick={onOpenSettings}
@@ -3575,7 +3587,7 @@ function ProfilePanel({
             onClick={refreshAll}
             disabled={playerQuery.isFetching}
             aria-label="刷新在线状态、分数和好友状态"
-            className="pressable flex shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-black disabled:opacity-50"
+            className="pressable flex h-[44px] w-[96px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-black disabled:opacity-50"
             style={{
               background: "var(--surface)",
               border: "2px solid var(--border)",
@@ -3588,6 +3600,7 @@ function ProfilePanel({
             {playerQuery.isFetching ? "刷新中" : "刷新"}
           </button>
         )}
+        </div>
       </div>
 
       <form onSubmit={onSubmit} className="mt-2.5 flex items-stretch gap-2">
@@ -3632,11 +3645,11 @@ function ProfilePanel({
         </button>
       </form>
       {inputError ? (
-        <p className="mt-1.5 truncate text-[13px] font-bold" style={{ color: "#ff6b6b" }} role="alert">
+        <p className="mt-1.5 break-words text-[13px] font-bold leading-snug" style={{ color: "#ff6b6b" }} role="alert">
           {inputError}
         </p>
       ) : (
-        <p className="mt-1.5 truncate text-[11px] leading-tight" style={{ color: "var(--dim)" }}>
+        <p className="mt-1.5 break-words text-[11px] leading-tight" style={{ color: "var(--dim)" }}>
           昵称大小写要和游戏里一致 · 查别人不覆盖你的登录昵称
         </p>
       )}
@@ -3650,7 +3663,7 @@ function ProfilePanel({
             <span style={{ color: "var(--grass)" }}>
               <Icon path={ICONS.check} className="h-4 w-4" />
             </span>
-            <span className="min-w-0 truncate">
+            <span className="min-w-0 break-words leading-tight [overflow-wrap:anywhere]">
               已登录 {savedNickname}
               {!savedVerified && !points ? " · 未查到分数记录" : ""}
             </span>
@@ -3830,12 +3843,12 @@ function ProfilePanel({
                   {player.name}
                 </p>
                 {online?.clan && (
-                  <p className="mt-1 truncate text-sm" style={{ color: "var(--dim)" }}>
+                  <p className="mt-1 break-words text-sm leading-snug" style={{ color: "var(--dim)" }}>
                     战队 {online.clan}
                   </p>
                 )}
                 <p
-                  className="mt-1 truncate text-sm"
+                  className="mt-1 break-words text-sm leading-snug [overflow-wrap:anywhere]"
                   style={{ color: "var(--dim)" }}
                   title={`皮肤 ${player.skin.name} · ${sourceLabel(player.skin.source)}`}
                 >
@@ -3846,7 +3859,7 @@ function ProfilePanel({
                   · {sourceLabel(player.skin.source)}
                 </p>
                 {player.skin.origin !== "online" && (
-                  <p className="mt-0.5 truncate text-xs" style={{ color: "var(--dim)" }}>
+                  <p className="mt-0.5 break-words text-xs leading-snug" style={{ color: "var(--dim)" }}>
                     {player.skin.origin === "lastSeen"
                       ? "上次在线时用的皮肤"
                       : "没查到他的皮肤，default 示意"}
@@ -4008,12 +4021,12 @@ function ProfilePanel({
                       className="min-w-0 rounded-xl px-1.5 py-3.5 text-center"
                       style={{ background: "var(--surface-2)", border: "2px solid var(--border)" }}
                     >
-                      <p className="stat-num whitespace-nowrap text-2xl font-black leading-none" style={{ color: "var(--accent)" }}>
+                      <p className="stat-num whitespace-nowrap font-black leading-none" style={{ color: "var(--accent)", fontSize: `min(${statFontSize(formatCount(points.points))}px, 5vw)` }}>
                         {formatCount(points.points)}
                       </p>
                       <p className="mt-2 whitespace-nowrap text-sm font-bold">总分</p>
                       {points.totalPoints > 0 && (
-                        <p className="stat-num mt-1 whitespace-nowrap text-[11px]" style={{ color: "var(--dim)" }}>
+                        <p className="stat-num mt-1 break-words text-[11px] leading-tight" style={{ color: "var(--dim)" }}>
                           满分 {formatCount(points.totalPoints)}
                         </p>
                       )}
@@ -4022,11 +4035,11 @@ function ProfilePanel({
                       className="min-w-0 rounded-xl px-1.5 py-3.5 text-center"
                       style={{ background: "var(--surface-2)", border: "2px solid var(--border)" }}
                     >
-                      <p className="stat-num whitespace-nowrap text-2xl font-black leading-none" style={{ color: "var(--official)" }}>
+                      <p className="stat-num whitespace-nowrap font-black leading-none" style={{ color: "var(--official)", fontSize: `min(${statFontSize(points.rank !== null ? `#${formatCount(points.rank)}` : "—")}px, 5vw)` }}>
                         {points.rank !== null ? `#${formatCount(points.rank)}` : "—"}
                       </p>
                       <p className="mt-2 whitespace-nowrap text-sm font-bold">全球排名</p>
-                      <p className="mt-1 whitespace-nowrap text-[11px]" style={{ color: "var(--dim)" }}>
+                      <p className="mt-1 break-words text-[11px] leading-tight" style={{ color: "var(--dim)" }}>
                         DDNet 官方服
                       </p>
                     </div>
@@ -4034,11 +4047,11 @@ function ProfilePanel({
                       className="min-w-0 rounded-xl px-1.5 py-3.5 text-center"
                       style={{ background: "var(--surface-2)", border: "2px solid var(--border)" }}
                     >
-                      <p className="stat-num whitespace-nowrap text-2xl font-black leading-none" style={{ color: "var(--grass)" }}>
+                      <p className="stat-num whitespace-nowrap font-black leading-none" style={{ color: "var(--grass)", fontSize: `min(${statFontSize(formatCount(points.mapsFinished))}px, 5vw)` }}>
                         {formatCount(points.mapsFinished)}
                       </p>
                       <p className="mt-2 whitespace-nowrap text-sm font-bold">通关地图</p>
-                      <p className="stat-num mt-1 whitespace-nowrap text-[11px]" style={{ color: "var(--dim)" }}>
+                      <p className="stat-num mt-1 break-words text-[11px] leading-tight" style={{ color: "var(--dim)" }}>
                         共 {formatCount(points.mapsTotal)} 张
                       </p>
                     </div>
@@ -4499,7 +4512,7 @@ const FriendCard = memo(function FriendCard({
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-1.5">
-            <span className="min-w-0 truncate text-[15px] font-black leading-tight">
+            <span className="min-w-0 break-words text-[15px] font-black leading-tight [overflow-wrap:anywhere]">
               {entry.name}
             </span>
             {entry.manual && (
@@ -4519,7 +4532,7 @@ const FriendCard = memo(function FriendCard({
               </span>
             )}
           </span>
-          <span className="mt-1 block truncate text-[13px] leading-snug">
+          <span className="mt-1 block break-words text-[13px] leading-snug">
             {!status ? (
               <span style={{ color: "var(--dim)" }}>正在查状态…</span>
             ) : online ? (
@@ -4539,7 +4552,7 @@ const FriendCard = memo(function FriendCard({
                   </span>
                 </span>
                 <span
-                  className="block truncate text-xs leading-snug"
+                  className="block break-words text-xs leading-snug"
                   style={{ color: "var(--dim)" }}
                   title={online.serverName}
                 >
@@ -4561,7 +4574,7 @@ const FriendCard = memo(function FriendCard({
           </span>
           {status && status.points !== null && (
             <span
-              className="stat-num mt-0.5 block truncate text-xs leading-snug"
+              className="stat-num mt-0.5 block break-words text-xs leading-snug"
               style={{ color: "var(--dim)" }}
             >
               总分{" "}
@@ -5338,7 +5351,7 @@ function SkinDetail({
         <div className="p-4">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xl font-black" title={item.name}>
+              <p className="break-words text-xl font-black leading-tight [overflow-wrap:anywhere]" title={item.name}>
                 {item.name}
               </p>
               {item.note && (
