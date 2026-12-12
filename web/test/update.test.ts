@@ -64,3 +64,19 @@ describe("清单地址", () => {
     expect(manifestUrlsFor("不是地址", [])).toEqual([]);
   });
 });
+
+import { parseDownloadEvent, downloadPercent, formatBytes } from "../src/update";
+describe("app 内下载进度", () => {
+  test("解析原生进度事件，坏事件丢弃", () => {
+    expect(parseDownloadEvent('{"phase":"downloading","downloaded":50,"total":200,"error":""}')?.downloaded).toBe(50);
+    expect(parseDownloadEvent('{"phase":"hacked"}')).toBeNull();
+    expect(parseDownloadEvent("不是 json")).toBeNull();
+  });
+  test("百分比与大小显示", () => {
+    expect(downloadPercent({ phase: "downloading", downloaded: 50, total: 200, error: "" })).toBe(25);
+    expect(downloadPercent({ phase: "downloading", downloaded: 999, total: 200, error: "" })).toBe(100);
+    expect(downloadPercent({ phase: "downloading", downloaded: 5, total: 0, error: "" })).toBeNull();
+    expect(formatBytes(269 * 1024)).toBe("269 KB");
+    expect(formatBytes(2 * 1024 * 1024)).toBe("2.0 MB");
+  });
+});

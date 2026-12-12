@@ -31,6 +31,8 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -46,6 +48,9 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private WebView webView;
     private final ExecutorService io = Executors.newFixedThreadPool(4);
+    private volatile boolean updateCancelled;
+    private volatile HttpURLConnection updateConn;
+    private volatile File downloadedUpdate;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -119,38 +124,48 @@ public class MainActivity extends Activity {
                 "window.dispatchEvent(new Event('ddnet-open-update'))", null), 600);
     }
 
-    /** 新版 APK 下载完拉起系统安装（覆盖装不丢数据）。 */
-    private void watchDownloadInstall(long downloadId) {
-        BroadcastReceiver receiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
-                if (id != downloadId) return;
-                try {
-                    unregisterReceiver(this);
-                } catch (Exception ignored) {
-                }
-                try {
-                    DownloadManager manager =
-                            (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                    Uri uri = manager.getUriForDownloadedFile(downloadId);
-                    if (uri == null) throw new Exception("下载文件找不到了");
-                    Intent install = new Intent(Intent.ACTION_VIEW);
-                    install.setDataAndType(uri, "application/vnd.android.package-archive");
-                    install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                            | Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(install);
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this,
-                            "下载好了，去下载文件夹点 APK 安装", Toast.LENGTH_LONG).show();
-                }
+    private void reportUpdate(String phase, long done, long total, String error) {
+        JSONObject json = new JSONObject();
+        try {
+            json.put("phase", phase);
+            json.put("downloaded", done);
+            json.put("total", total);
+            json.put("error", error);
+        } catch (Exception ignored) {
+        }
+        String js = "window.__teevidUpdateProgress&&window.__teevidUpdateProgress("
+                + JSONObject.quote(json.toString()) + ")";
+        runOnUiThread(() -> webView.evaluateJavascript(js, null));
+    }
+
+    /** 拉起系统安装器覆盖安装；没开「允许安装未知应用」先引导去设置开。 */
+    private void installDownloadedUpdate() {
+        File file = downloadedUpdate;
+        if (file == null || !file.isFile()) {
+            reportUpdate("error", 0, 0, "安装包找不到了，重新下载");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            reportUpdate("need-permission", file.length(), file.length(), "");
+            try {
+                Intent settings = new Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(settings);
+            } catch (Exception e) {
+                Toast.makeText(this, "去系统设置里允许 TeeVid 安装应用", Toast.LENGTH_LONG).show();
             }
-        };
-        IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
-        } else {
-            registerReceiver(receiver, filter);
+            return;
+        }
+        try {
+            Uri uri = Uri.parse("content://app.ddnetcn.files/" + file.getName());
+            Intent install = new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(uri, "application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(install);
+            reportUpdate("installing", file.length(), file.length(), "");
+        } catch (Exception e) {
+            reportUpdate("error", 0, 0, "安装器没拉起来，复制链接到浏览器下载也行");
         }
     }
 
@@ -306,28 +321,79 @@ public class MainActivity extends Activity {
             WatchService.startIfNeeded(MainActivity.this);
         }
 
+        /** app 内下载新版：进度回调前端，可取消，下载完直接拉起系统安装器，不跳浏览器。 */
         @JavascriptInterface
-        public boolean downloadUpdate(String url, String filename) {
-            try {
-                DownloadManager manager =
-                        (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-                request.setTitle(filename);
-                request.setDescription("TeeVid 新版");
-                request.setMimeType("application/vnd.android.package-archive");
-                request.setNotificationVisibility(
-                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                request.setDestinationInExternalPublicDir(
-                        Environment.DIRECTORY_DOWNLOADS, filename);
-                long id = manager.enqueue(request);
-                runOnUiThread(() -> {
-                    watchDownloadInstall(id);
-                    Toast.makeText(MainActivity.this, "正在下载新版", Toast.LENGTH_SHORT).show();
-                });
-                return true;
-            } catch (Exception e) {
-                return false;
-            }
+        public boolean downloadUpdate(final String url, final String filename) {
+            if (!url.startsWith("https://")) return false;
+            updateCancelled = false;
+            io.execute(() -> {
+                File dir = new File(getCacheDir(), "updates");
+                dir.mkdirs();
+                String safe = filename.replaceAll("[^A-Za-z0-9._-]", "_");
+                File part = new File(dir, safe + ".part");
+                File dest = new File(dir, safe);
+                try {
+                    HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+                    updateConn = conn;
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(30000);
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setRequestProperty("User-Agent", WatchStore.userAgent(MainActivity.this));
+                    int code = conn.getResponseCode();
+                    if (code < 200 || code >= 300) throw new Exception("下载失败（HTTP " + code + "）");
+                    long total = conn.getContentLengthLong();
+                    long done = 0;
+                    long lastReport = 0;
+                    try (InputStream in = conn.getInputStream();
+                         FileOutputStream out = new FileOutputStream(part)) {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            if (updateCancelled) throw new Exception("cancelled");
+                            out.write(buf, 0, n);
+                            done += n;
+                            long now = System.currentTimeMillis();
+                            if (now - lastReport > 150 || done == total) {
+                                lastReport = now;
+                                reportUpdate("downloading", done, total, "");
+                            }
+                        }
+                    }
+                    if (updateCancelled) throw new Exception("cancelled");
+                    if (done <= 0 || (total > 0 && done < total)) throw new Exception("下载不完整，再试一次");
+                    if (dest.exists()) dest.delete();
+                    if (!part.renameTo(dest)) throw new Exception("保存安装包失败");
+                    downloadedUpdate = dest;
+                    reportUpdate("downloaded", done, total > 0 ? total : done, "");
+                    runOnUiThread(MainActivity.this::installDownloadedUpdate);
+                } catch (Exception e) {
+                    part.delete();
+                    if (updateCancelled || "cancelled".equals(e.getMessage())) {
+                        reportUpdate("cancelled", 0, 0, "");
+                    } else {
+                        reportUpdate("error", 0, 0,
+                                e.getMessage() != null ? e.getMessage() : "下载失败");
+                    }
+                } finally {
+                    updateConn = null;
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public void cancelUpdateDownload() {
+            updateCancelled = true;
+            HttpURLConnection conn = updateConn;
+            if (conn != null) conn.disconnect();
+        }
+
+        /** 允许未知来源后点「继续安装」走这里；没下载好返回 false。 */
+        @JavascriptInterface
+        public boolean installDownloadedUpdateBridge() {
+            if (downloadedUpdate == null || !downloadedUpdate.isFile()) return false;
+            runOnUiThread(MainActivity.this::installDownloadedUpdate);
+            return true;
         }
 
         @JavascriptInterface

@@ -42,5 +42,10 @@
         <receiver
             android:name=".StopWatchReceiver"
             android:exported="false" />
+            <provider
+            android:name=".UpdateFileProvider"
+            android:authorities="app.ddnetcn.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

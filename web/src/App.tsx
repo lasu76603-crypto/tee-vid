@@ -8,6 +8,10 @@ import {
   markNotified,
   storedUpdateState,
   wasNotifiedOrDismissed,
+  parseDownloadEvent,
+  downloadPercent,
+  formatBytes,
+  type UpdateDownloadState,
   type UpdateState,
 } from "./update";
 import {
@@ -2968,7 +2972,18 @@ function SettingsPanel({
   const [view, setView] = useState<"main" | "license" | "update">(initialView);
   const [updateState, setUpdateState] = useState<UpdateState>(() => storedUpdateState());
   const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [downloadingUpdate, setDownloadingUpdate] = useState(false);
+  const [downloadState, setDownloadState] = useState<UpdateDownloadState>({
+    phase: "idle", downloaded: 0, total: 0, error: "",
+  });
+  const downloadingUpdate = downloadState.phase === "downloading";
+  // 原生层 app 内下载进度回调
+  useEffect(() => {
+    window.__teevidUpdateProgress = (json: string) => {
+      const next = parseDownloadEvent(json);
+      if (next) setDownloadState(next);
+    };
+    return () => { delete window.__teevidUpdateProgress; };
+  }, []);
   const [showSwitch, setShowSwitch] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -3097,53 +3112,78 @@ function SettingsPanel({
                   </p>
                 )}
                 <p className="mt-2 text-sm" style={{ color: "var(--dim)" }}>
-                  下载完会拉起安装，覆盖装不丢收藏、好友和登录。
+                  在 app 内下载，下载完直接拉起安装，不跳浏览器；覆盖装不丢收藏、好友和登录。
                 </p>
+                {downloadState.phase === "downloading" && (
+                  <div className="mt-4" role="status" aria-live="polite">
+                    <div className="h-2.5 overflow-hidden rounded-full" style={{ background: "var(--surface)" }}>
+                      <div className="h-full rounded-full transition-[width] duration-150"
+                        style={{ background: "var(--accent)", width: `${downloadPercent(downloadState) ?? 30}%` }} />
+                    </div>
+                    <p className="mt-2 text-sm" style={{ color: "var(--dim)" }}>
+                      正在 app 内下载 {downloadPercent(downloadState) !== null ? `${downloadPercent(downloadState)}% · ` : ""}
+                      {formatBytes(downloadState.downloaded)}
+                      {downloadState.total > 0 ? ` / ${formatBytes(downloadState.total)}` : ""}
+                    </p>
+                  </div>
+                )}
+                {downloadState.phase === "need-permission" && (
+                  <p className="mt-3 text-sm leading-relaxed" style={{ color: "var(--dim)" }}>
+                    下载好了。系统还没允许 TeeVid 安装应用：刚打开的设置页里把「允许安装未知应用」打开，
+                    回来点「继续安装」就行，不用重新下载。
+                  </p>
+                )}
+                {downloadState.phase === "error" && (
+                  <p className="mt-3 text-sm" role="alert" style={{ color: "var(--danger, #ff7a7a)" }}>
+                    {downloadState.error || "下载失败"}，可以重试，或复制链接到浏览器下载。
+                  </p>
+                )}
+                {downloadState.phase === "cancelled" && (
+                  <p className="mt-3 text-sm" style={{ color: "var(--dim)" }}>已取消下载。</p>
+                )}
                 <div className="mt-4 flex gap-2">
-                  <button
-                    type="button"
-                    disabled={downloadingUpdate}
-                    className="pressable min-h-[44px] flex-1 rounded-full px-4 py-2.5 text-sm font-black disabled:opacity-50"
-                    style={{ background: "var(--accent)", color: "var(--on-accent)" }}
+                  {downloadState.phase === "downloading" ? (
+                    <button type="button" className="chip pressable min-h-[44px] flex-1 px-4 py-2.5 text-sm"
+                      onClick={() => window.DDNetNative?.cancelUpdateDownload?.()}>
+                      取消下载
+                    </button>
+                  ) : downloadState.phase === "need-permission" || downloadState.phase === "downloaded" ? (
+                    <button type="button"
+                      className="pressable min-h-[44px] flex-1 rounded-full px-4 py-2.5 text-sm font-black"
+                      style={{ background: "var(--accent)", color: "var(--on-accent)" }}
+                      onClick={() => {
+                        const ok = window.DDNetNative?.installDownloadedUpdateBridge?.() ?? false;
+                        if (!ok) setDownloadState({ phase: "idle", downloaded: 0, total: 0, error: "" });
+                      }}>
+                      继续安装
+                    </button>
+                  ) : (
+                    <button type="button"
+                      className="pressable min-h-[44px] flex-1 rounded-full px-4 py-2.5 text-sm font-black"
+                      style={{ background: "var(--accent)", color: "var(--on-accent)" }}
+                      onClick={() => {
+                        const latest = updateState.latest;
+                        if (!latest) return;
+                        setDownloadState({ phase: "downloading", downloaded: 0, total: 0, error: "" });
+                        let ok = false;
+                        try {
+                          ok = window.DDNetNative?.downloadUpdate?.(
+                            latest.apkUrl, `TeeVid-${latest.versionName}.apk`) ?? false;
+                        } catch { ok = false; }
+                        if (!ok) setDownloadState({ phase: "error", downloaded: 0, total: 0,
+                          error: "下载没拉起来" });
+                      }}>
+                      {downloadState.phase === "error" ? "重试下载" : `在 app 内下载并安装 ${updateState.latest.versionName}`}
+                    </button>
+                  )}
+                  <button type="button" className="chip pressable min-h-[44px] px-4 py-2.5 text-sm"
                     onClick={() => {
                       const latest = updateState.latest;
                       if (!latest) return;
-                      setDownloadingUpdate(true);
                       let ok = false;
-                      try {
-                        ok = window.DDNetNative?.downloadUpdate?.(
-                          latest.apkUrl,
-                          `TeeVid-${latest.versionName}.apk`,
-                        ) ?? false;
-                      } catch {
-                        ok = false;
-                      }
-                      if (!ok) {
-                        setDownloadingUpdate(false);
-                        showToast("下载没拉起来，复制链接到浏览器下载也行", "error");
-                      } else {
-                        showToast("正在下载新版，下载完会弹出安装");
-                        setTimeout(() => setDownloadingUpdate(false), 4000);
-                      }
-                    }}
-                  >
-                    {downloadingUpdate ? "正在下载…" : `下载新版 ${updateState.latest.versionName}`}
-                  </button>
-                  <button
-                    type="button"
-                    className="chip pressable min-h-[44px] px-4 py-2.5 text-sm"
-                    onClick={() => {
-                      const latest = updateState.latest;
-                      if (!latest) return;
-                      let ok = false;
-                      try {
-                        ok = window.DDNetNative?.copyText(latest.apkUrl) ?? false;
-                      } catch {
-                        ok = false;
-                      }
+                      try { ok = window.DDNetNative?.copyText(latest.apkUrl) ?? false; } catch { ok = false; }
                       showToast(ok ? "下载链接已复制" : "复制失败", ok ? "success" : "error");
-                    }}
-                  >
+                    }}>
                     复制链接
                   </button>
                 </div>

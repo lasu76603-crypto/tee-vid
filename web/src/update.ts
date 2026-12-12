@@ -186,3 +186,42 @@ export async function checkForUpdate(manual = false): Promise<UpdateState> {
   }
   return { ...storedUpdateState(), checked: false };
 }
+
+/** app 内下载进度：原生层回调的阶段。 */
+export type UpdateDownloadPhase =
+  | "idle" | "downloading" | "downloaded" | "installing"
+  | "need-permission" | "cancelled" | "error";
+
+export interface UpdateDownloadState {
+  phase: UpdateDownloadPhase;
+  downloaded: number;
+  total: number;
+  error: string;
+}
+
+export function parseDownloadEvent(text: string): UpdateDownloadState | null {
+  try {
+    const data = JSON.parse(text) as Record<string, unknown>;
+    const phases = ["downloading","downloaded","installing","need-permission","cancelled","error"];
+    if (!phases.includes(String(data.phase))) return null;
+    return {
+      phase: data.phase as UpdateDownloadPhase,
+      downloaded: Math.max(0, Number(data.downloaded) || 0),
+      total: Math.max(0, Number(data.total) || 0),
+      error: String(data.error ?? ""),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function downloadPercent(state: UpdateDownloadState): number | null {
+  if (state.total <= 0) return null;
+  return Math.min(100, Math.floor((state.downloaded / state.total) * 100));
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}

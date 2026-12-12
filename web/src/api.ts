@@ -125,12 +125,15 @@ interface NativeBridge {
   // 更新推送：同步清单地址/开关给后台服务，下载并拉起安装，发新版通知。
   setUpdateConfig?(json: string): void;
   downloadUpdate?(url: string, filename: string): boolean;
+  cancelUpdateDownload?(): void;
+  installDownloadedUpdateBridge?(): boolean;
   showUpdateNotification?(title: string, text: string, versionCode: number): void;
 }
 declare global {
   interface Window {
     DDNetNative?: NativeBridge;
     __teevidHandleBack?: () => string;
+    __teevidUpdateProgress?: (json: string) => void;
     __ddnetCallbacks?: Record<string, (ok: boolean, text: string) => void>;
   }
 }
